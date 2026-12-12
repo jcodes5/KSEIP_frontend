@@ -191,7 +191,7 @@ const HomePage = () => (
           <div className="mt-10 grid max-w-2xl grid-cols-3 gap-4">
             <HomeMetric value="4" label="Kogi nodes" />
             <HomeMetric value="7" label="API services" />
-            <HomeMetric value="24h" label="AQI history" />
+            <HomeMetric value="WAQI" label="AQI observations" />
           </div>
         </div>
 
@@ -888,7 +888,7 @@ const DocumentationPage = () => (
             },
             {
               method: "GET /api/aqi/history",
-              desc: "Historical AQI readings with hourly averages"
+              desc: "Timestamped WAQI station observations collected in memory; model forecasts are excluded"
             },
             {
               method: "GET /api/health/advisory",
@@ -1000,11 +1000,11 @@ const DashboardPage = ({ language }) => {
     setLoading(true);
     setAqiError(null);
     try {
-      const [current, history, advisory] = await Promise.all([
+      const [current, advisory] = await Promise.all([
         getCurrentAqi(location),
-        getAqiHistory(location, 168),
         getHealthAdvisory(location),
       ]);
+      const history = await getAqiHistory(location, 168);
       if (requestId !== activeAqiRequestRef.current) return;
       if (current?.location_id && current.location_id !== location) {
         const mismatchError = new Error(`AQI data returned for ${current.location || current.location_id}, not ${location}.`);

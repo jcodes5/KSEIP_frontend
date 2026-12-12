@@ -127,6 +127,10 @@ export function getWeatherLgas() {
   return request("/api/weather/lgas");
 }
 
+export function searchWeatherLocations(query, count = 5) {
+  return request(`/api/weather/search?q=${encodeURIComponent(query)}&count=${count}`);
+}
+
 export function getCurrentWeather(lga = "lokoja", refresh = false) {
   return request(`/api/weather/current?lga=${encodeURIComponent(lga)}${refresh ? "&refresh=true" : ""}`);
 }

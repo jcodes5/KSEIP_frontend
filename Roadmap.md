@@ -13,7 +13,7 @@ Status legend: `✅ Done` · `🔄 In Progress` · `📋 Planned` · `💡 Under
 | # | Item | Scope | Status |
 |---|---|---|---|
 | 1 | AQI monitoring — Open-Meteo primary + WAQI/OpenAQ validation | Backend | ✅ Done |
-| 2 | Hourly AQI history endpoint (24 h) | Backend | ✅ Done |
+| 2 | Timestamped WAQI observation history endpoint (up to 168 h in process memory) | Backend | ✅ Done |
 | 3 | EPA AQI band advisory engine | Backend | ✅ Done |
 | 4 | Gaussian plume dispersion service | Backend | ✅ Done |
 | 5 | Climate trend endpoint (NASA POWER) | Backend | ✅ Done |
@@ -50,7 +50,7 @@ Status legend: `✅ Done` · `🔄 In Progress` · `📋 Planned` · `💡 Under
 
 | # | Item | Scope | Status |
 |---|---|---|---|
-| 21 | Extend AQI history window from 24 h to 7 days | Backend | 📋 Planned |
+| 21 | Persist AQI observation history across backend restarts | Backend | 📋 Planned |
 | 22 | Add Kabba and Idah as monitored nodes | Backend | 📋 Planned |
 | 23 | PM2.5 / PM10 dedicated chart in AQI dashboard panel | Frontend | 📋 Planned |
 | 24 | Climate: add SPI (Standardized Precipitation Index) visualisation | Frontend | 📋 Planned |

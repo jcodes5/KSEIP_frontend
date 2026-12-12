@@ -1,6 +1,11 @@
-import { CloudRain, Compass, MapPin, RefreshCw, Thermometer, Wind, Droplets } from "lucide-react";
-import React, { useEffect, useState } from "react";
-import { getCurrentWeather, getCurrentWeatherByCoordinates, getWeatherLgas } from "../../services/apiClient.js";
+import { CloudRain, Compass, MapPin, RefreshCw, Search, Thermometer, Wind, Droplets } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  getCurrentWeather,
+  getCurrentWeatherByCoordinates,
+  getWeatherLgas,
+  searchWeatherLocations
+} from "../../services/apiClient.js";
 
 function formatNumber(value, suffix = "") {
   const numeric = Number(value);
@@ -55,6 +60,15 @@ export default function HomeWeatherCard() {
   const [manualLgas, setManualLgas] = useState([]);
   const [selectedLga, setSelectedLga] = useState("lokoja");
   const [manualLoading, setManualLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState(null);
+  const [searchSubmitted, setSearchSubmitted] = useState(false);
+  const selectedLgaRef = useRef(selectedLga);
+  useEffect(() => {
+    selectedLgaRef.current = selectedLga;
+  }, [selectedLga]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +86,30 @@ export default function HomeWeatherCard() {
 
   useEffect(() => {
     let cancelled = false;
-    let fallbackTimer = null;
+    let settled = false;
+
+    async function applyFallback(reason, { preserveStatus = false } = {}) {
+      if (cancelled || settled) return;
+      settled = true;
+
+      try {
+        const data = await getCurrentWeather(selectedLgaRef.current, true);
+        if (cancelled) return;
+        setWeather({
+          ...data,
+          detected_location: data.location,
+          detected_location_source: "default-fallback",
+          outside_kogi_coverage: false,
+          assessmentMethod: data.assessmentMethod ?? "rule-based",
+          warning: reason
+        });
+        if (!preserveStatus) setStatus("ready");
+      } catch (fallbackError) {
+        if (cancelled) return;
+        setError(fallbackError);
+        setStatus("error");
+      }
+    }
 
     async function resolveWeather() {
       if (!navigator.geolocation) {
@@ -83,32 +120,10 @@ export default function HomeWeatherCard() {
       setStatus("loading");
       setError(null);
 
-      fallbackTimer = window.setTimeout(async () => {
-        if (cancelled) return;
-
-        try {
-          const data = await getCurrentWeather(selectedLga, true);
-          if (cancelled) return;
-          setWeather({
-            ...data,
-            detected_location: data.location,
-            detected_location_source: "manual-selection",
-            outside_kogi_coverage: false,
-            assessmentMethod: data.assessmentMethod ?? "rule-based",
-            warning: "Browser location is still pending, so showing the selected Kogi location."
-          });
-          setStatus("ready");
-        } catch (fallbackError) {
-          if (cancelled) return;
-          setError(fallbackError);
-          setStatus("error");
-        }
-      }, 5000);
-
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          if (cancelled) return;
-          window.clearTimeout(fallbackTimer);
+          if (cancelled || settled) return;
+          settled = true;
 
           try {
             const data = await getCurrentWeatherByCoordinates(
@@ -122,18 +137,23 @@ export default function HomeWeatherCard() {
             setStatus("ready");
           } catch (lookupError) {
             if (cancelled) return;
-            setError(lookupError);
-            setStatus("error");
+            await applyFallback("Live weather lookup failed for your location; showing a default location.", { preserveStatus: false });
           }
         },
         (geoError) => {
           if (cancelled) return;
-          window.clearTimeout(fallbackTimer);
           setError(geoError);
           setStatus(geoError?.code === 1 ? "denied" : "error");
+          // Geolocation unavailable/denied: keep the card usable with a clearly-labeled default.
+          applyFallback(
+            geoError?.code === 1
+              ? "Location access was denied. Showing a default location instead."
+              : "Device location is unavailable. Showing a default location instead.",
+            { preserveStatus: true }
+          );
         },
         {
-          enableHighAccuracy: true,
+          enableHighAccuracy: false,
           maximumAge: 60 * 1000,
           timeout: 15000
         }
@@ -144,13 +164,13 @@ export default function HomeWeatherCard() {
 
     return () => {
       cancelled = true;
-      window.clearTimeout(fallbackTimer);
     };
   }, [retryToken]);
 
   const locationName = weather?.detected_location ?? weather?.location ?? "Nearby location";
   const condition = weather?.weatherCondition ?? "--";
   const outsideKogiCoverage = Boolean(weather?.outside_kogi_coverage);
+  const isFallbackSource = weather?.detected_location_source === "default-fallback";
   const nearestNodeDistance = formatDistance(weather?.nearest_lga_distance_km);
   const nearestNodeText = weather?.nearest_lga
     ? `${weather.nearest_lga}${nearestNodeDistance ? ` (${nearestNodeDistance})` : ""}`
@@ -179,6 +199,104 @@ export default function HomeWeatherCard() {
       setManualLoading(false);
     }
   }
+
+  async function runSearch(event) {
+    if (event) event.preventDefault();
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setSearchError(new Error("Type at least 2 characters to search."));
+      return;
+    }
+
+    setSearchLoading(true);
+    setSearchError(null);
+    setSearchSubmitted(true);
+
+    try {
+      const payload = await searchWeatherLocations(query);
+      setSearchResults(payload.results ?? []);
+    } catch (err) {
+      setSearchError(err);
+      setSearchResults([]);
+    } finally {
+      setSearchLoading(false);
+    }
+  }
+
+  async function selectSearchResult(result) {
+    setSearchLoading(true);
+    setSearchError(null);
+    setError(null);
+
+    try {
+      const data = await getCurrentWeatherByCoordinates(result.latitude, result.longitude);
+      setWeather({
+        ...data,
+        detected_location: result.label ?? result.name ?? data.detected_location,
+        detected_location_source: "search-selection"
+      });
+      setStatus("ready");
+      setSearchResults([]);
+      setSearchQuery("");
+      setSearchSubmitted(false);
+    } catch (err) {
+      setSearchError(err);
+    } finally {
+      setSearchLoading(false);
+    }
+  }
+
+  const searchBox = (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <p className="text-sm font-black uppercase tracking-wide text-slate-500">Search any location</p>
+      <p className="mt-2 text-sm font-semibold text-slate-600">
+        Type any city or town worldwide to check its live weather.
+      </p>
+      <form className="mt-3 flex flex-col gap-3 sm:flex-row" onSubmit={runSearch}>
+        <input
+          className="h-10 flex-1 rounded-md border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none focus:border-ministry-500"
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="e.g. Abuja, London, Nairobi"
+          type="text"
+          value={searchQuery}
+        />
+        <button
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-ministry-700 px-4 text-xs font-black uppercase text-white transition hover:bg-ministry-900 disabled:cursor-wait disabled:opacity-70"
+          disabled={searchLoading}
+          type="submit"
+        >
+          <Search className={searchLoading ? "animate-pulse" : ""} size={14} />
+          Search
+        </button>
+      </form>
+
+      {searchError ? (
+        <p className="mt-3 text-sm font-semibold text-red-600">
+          {searchError.message || "Location search failed. Try again."}
+        </p>
+      ) : null}
+
+      {searchResults.length ? (
+        <ul className="mt-3 divide-y divide-slate-100 overflow-hidden rounded-md border border-slate-200">
+          {searchResults.map((result) => (
+            <li key={result.id}>
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-slate-800 transition hover:bg-ministry-50 disabled:cursor-wait"
+                disabled={searchLoading}
+                onClick={() => selectSearchResult(result)}
+                type="button"
+              >
+                <MapPin className="shrink-0 text-ministry-600" size={14} />
+                {result.label ?? result.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : searchSubmitted && !searchLoading && !searchError ? (
+        <p className="mt-3 text-sm font-semibold text-slate-500">No matching locations found.</p>
+      ) : null}
+    </div>
+  );
 
   const manualPicker = (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -242,6 +360,7 @@ export default function HomeWeatherCard() {
             <div className="h-20 animate-pulse rounded-md bg-slate-100" />
             <div className="h-20 animate-pulse rounded-md bg-slate-100" />
           </div>
+          {searchBox}
           {manualPicker}
         </div>
       ) : weather ? (
@@ -253,11 +372,9 @@ export default function HomeWeatherCard() {
             </div>
             <p className="mt-2 text-lg font-black text-slate-950">{locationName}</p>
             <p className="mt-1 text-sm font-semibold text-slate-600">
-              {outsideKogiCoverage
-                ? "This browser location appears outside Kogi coverage. Select a Kogi LGA below."
-                : nearestNodeText
-                  ? `Nearest Kogi weather node: ${nearestNodeText}.`
-                  : "Location resolved from your coordinates."}
+              {nearestNodeText
+                ? `Nearest reference weather node: ${nearestNodeText}.`
+                : "Location resolved from your device coordinates."}
             </p>
             {accuracyText ? <p className="mt-1 text-xs font-bold text-slate-500">{accuracyText}</p> : null}
           </div>
@@ -298,10 +415,13 @@ export default function HomeWeatherCard() {
             Updated {weather.timestamp ? new Date(weather.timestamp).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : "just now"}
           </div>
 
-          {outsideKogiCoverage ? manualPicker : null}
+          {searchBox}
+
+          {outsideKogiCoverage || isFallbackSource ? manualPicker : null}
         </div>
       ) : (status === "denied" || status === "unsupported" || status === "error") ? (
         <div className="mt-5 space-y-4">
+          {searchBox}
           {manualPicker}
         </div>
       ) : null}

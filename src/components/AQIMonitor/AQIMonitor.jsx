@@ -198,9 +198,9 @@ function exportAqiPdf({ current, history, location }) {
   doc.text(`Location: ${locationName || location}`, 18, 36);
   doc.text(`Current AQI: ${current?.aqi ?? "--"}`, 18, 46);
   doc.text(`Dominant pollutant: ${current?.dominant_pollutant ?? "--"}`, 18, 56);
-  doc.text(`7-day average AQI: ${avgAqi}`, 18, 66);
-  doc.text(`7-day average PM2.5: ${avgPm25} ug/m3`, 18, 76);
-  doc.text(`7-day average PM10: ${avgPm10} ug/m3`, 18, 86);
+  doc.text(`Observed-data average AQI: ${avgAqi}`, 18, 66);
+  doc.text(`Observed-data average PM2.5: ${avgPm25} ug/m3`, 18, 76);
+  doc.text(`Observed-data average PM10: ${avgPm10} ug/m3`, 18, 86);
   doc.text(`Generated: ${new Date().toLocaleString("en-NG")}`, 18, 100);
   doc.save(`kseip-aqi-${location}.pdf`);
 }
@@ -321,27 +321,33 @@ export default function AQIMonitor({
                   )}
                 </div>
                 <div className="h-[150px] sm:h-[200px] md:h-[240px] w-full overflow-hidden rounded-lg">
-                  <ResponsiveContainer>
-                    <LineChart data={chartData} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
-                      <CartesianGrid stroke="#d4e4d8" strokeDasharray="3 3" />
-                      <XAxis dataKey="time" tick={{ fontSize: 10, angle: -45, textAnchor: 'end' }} minTickGap={15} />
-                      <YAxis domain={[0, 320]} tick={{ fontSize: 10 }} />
-                      {EPA_AQI_BANDS.slice(0, 5).map((item) => (
-                        <ReferenceArea
-                          key={item.level}
-                          y1={item.min}
-                          y2={Math.min(item.max, 320)}
-                          fill={item.color}
-                          fillOpacity={0.12}
+                  {chartData.length ? (
+                    <ResponsiveContainer>
+                      <LineChart data={chartData} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
+                        <CartesianGrid stroke="#d4e4d8" strokeDasharray="3 3" />
+                        <XAxis dataKey="time" tick={{ fontSize: 10, angle: -45, textAnchor: 'end' }} minTickGap={15} />
+                        <YAxis domain={[0, 320]} tick={{ fontSize: 10 }} />
+                        {EPA_AQI_BANDS.slice(0, 5).map((item) => (
+                          <ReferenceArea
+                            key={item.level}
+                            y1={item.min}
+                            y2={Math.min(item.max, 320)}
+                            fill={item.color}
+                            fillOpacity={0.12}
+                          />
+                        ))}
+                        <Tooltip
+                          contentStyle={{ backgroundColor: 'rgba(255,255,255,0.95)', border: '1px solid #e5e7eb', borderRadius: '8px' }}
+                          formatter={(value) => [value, 'AQI']}
                         />
-                      ))}
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: 'rgba(255,255,255,0.95)', border: '1px solid #e5e7eb', borderRadius: '8px' }}
-                        formatter={(value) => [value, 'AQI']}
-                      />
-                      <Line dataKey="aqi" dot={false} isAnimationActive={false} stroke="#1A6B3C" strokeWidth={2} type="monotone" />
-                    </LineChart>
-                  </ResponsiveContainer>
+                        <Line dataKey="aqi" dot={{ r: 2 }} isAnimationActive={false} stroke="#1A6B3C" strokeWidth={2} type="monotone" />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-slate-600" role="status">
+                      {t(language, "noAqiObservations")}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -351,19 +357,25 @@ export default function AQIMonitor({
                   <p className="text-xs font-semibold text-slate-500">{t(language, "last7Days")}</p>
                 </div>
                 <div className="h-[170px] sm:h-[220px] md:h-[260px] w-full overflow-hidden rounded-lg">
-                  <ResponsiveContainer>
-                    <LineChart data={chartData} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
-                      <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
-                      <XAxis dataKey="time" tick={{ fontSize: 10, angle: -45, textAnchor: "end" }} minTickGap={20} />
-                      <YAxis tick={{ fontSize: 10 }} />
-                      <Tooltip
-                        contentStyle={{ backgroundColor: "rgba(255,255,255,0.96)", border: "1px solid #e5e7eb", borderRadius: "8px" }}
-                        formatter={(value, name) => [`${value} ug/m3`, name === "pm25" ? "PM2.5" : "PM10"]}
-                      />
-                      <Line dataKey="pm25" dot={false} isAnimationActive={false} stroke="#2563eb" strokeWidth={2} type="monotone" />
-                      <Line dataKey="pm10" dot={false} isAnimationActive={false} stroke="#f97316" strokeWidth={2} type="monotone" />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  {chartData.length ? (
+                    <ResponsiveContainer>
+                      <LineChart data={chartData} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
+                        <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <XAxis dataKey="time" tick={{ fontSize: 10, angle: -45, textAnchor: "end" }} minTickGap={20} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: "rgba(255,255,255,0.96)", border: "1px solid #e5e7eb", borderRadius: "8px" }}
+                          formatter={(value, name) => [`${value} ug/m3`, name === "pm25" ? "PM2.5" : "PM10"]}
+                        />
+                        <Line dataKey="pm25" dot={{ r: 2 }} isAnimationActive={false} stroke="#2563eb" strokeWidth={2} type="monotone" />
+                        <Line dataKey="pm10" dot={{ r: 2 }} isAnimationActive={false} stroke="#f97316" strokeWidth={2} type="monotone" />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-slate-600" role="status">
+                      {t(language, "noAqiObservations")}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -385,6 +397,7 @@ export default function AQIMonitor({
           {/* Info Footer */}
           <div className="border-t pt-3 text-xs text-slate-600 space-y-1">
             <p><strong>Data Source:</strong> Open-Meteo Air Quality (Primary), WAQI/OpenAQ (Validation)</p>
+            <p>{t(language, "aqiHistoryNote")}</p>
             <p><strong>Update Frequency:</strong> Per-node polling interval | <strong>Coverage:</strong> Lokoja, Obajana, Okene, Anyigba, Kabba, Idah, and nearest observed station</p>
           </div>
         </>
